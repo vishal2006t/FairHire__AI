@@ -1,0 +1,216 @@
+import { applicationRepository, jobRepository } from "@/db/repositories/job.repository";
+import { agentLogRepository, digitalScoreRepository, interviewRepository, notificationRepository } from "@/db/repositories/platform.repository";
+import { analysisRepository, resumeRepository } from "@/db/repositories/resume.repository";
+import { userRepository } from "@/db/repositories/user.repository";
+import { chatRepository } from "@/db/repositories/chat.repository";
+import { jobService } from "@/services/job/job.service";
+import type { SessionPayload } from "@/services/auth/token.service";
+
+export interface CandidateDashboard {
+  profileCompletion: number;
+  fairhireScore: number;
+  atsScore: number;
+  digitalScore: number;
+  biasSignalsRemoved: number;
+  resumeCount: number;
+  latestAnalysisId: string | null;
+  latestResumeId: string | null;
+  recommendation: string | null;
+  scoreTrend: { label: string; fairhire: number; ats: number }[];
+  skillRadar: { subject: string; score: number }[];
+  topSkills: string[];
+  missingSkills: string[];
+  suggestions: string[];
+  applications: { total: number; byStatus: Record<string, number> };
+  recommendedJobs: { id: string; title: string; matchScore: number; requiredSkills: string[]; workMode: string }[];
+  unreadNotifications: number;
+  interviewCount: number;
+  chatCount: number;
+}
+
+export interface HrDashboard {
+  totalJobs: number;
+  publishedJobs: number;
+  totalApplications: number;
+  interviews: number;
+  pipeline: Record<string, number>;
+  averageFairhireScore: number;
+  averageAtsScore: number;
+  topCandidates: { candidateId: string; displayName: string; fairhireScore: number; skillMatch: number; recommendation: string }[];
+  skillDemand: { skill: string; count: number }[];
+  applicationTrend: { date: string; value: number }[];
+}
+
+export interface AdminDashboard {
+  totalUsers: number;
+  usersByRole: Record<string, number>;
+  totalResumes: number;
+  totalAnalyses: number;
+  totalJobs: number;
+  totalApplications: number;
+  aiRequests: number;
+  agentUsage: { agent: string; value: number }[];
+  engineUsage: { engine: string; value: number }[];
+  signupTrend: { date: string; value: number }[];
+  averageScores: { fairhire: number; ats: number; bias: number };
+  recentAgentLogs: { agentName: string; engine: string; status: string; executionTimeMs: number; createdAt: string }[];
+}
+
+export const analyticsService = {
+  async candidateDashboard(session: SessionPayload): Promise<CandidateDashboard> {
+    const [profile, analyses, resumes, applications, digitalScore, unread, interviews, chats] = await Promise.all([
+      userRepository.findProfile(session.sub),
+      analysisRepository.listForCandidate(session.sub, 8),
+      resumeRepository.listByCandidate(session.sub),
+      applicationRepository.listForCandidate(session.sub),
+      digitalScoreRepository.find(session.sub),
+      notificationRepository.unreadCount(session.sub),
+      interviewRepository.listForCandidate(session.sub),
+      chatRepository.listChats(session.sub, 50),
+    ]);
+
+    const latest = analyses[0] ?? null;
+    const completionChecks = [
+      Boolean(profile?.professionalTitle),
+      Boolean(profile?.summary),
+      (profile?.skills.length ?? 0) >= 5,
+      resumes.length > 0,
+      Boolean(profile?.githubUrl),
+      Boolean(profile?.linkedinUrl || profile?.portfolioUrl || profile?.leetcodeUrl),
+    ];
+    const profileCompletion = Math.round((completionChecks.filter(Boolean).length / completionChecks.length) * 100);
+
+    const byStatus: Record<string, number> = {};
+    for (const row of applications) byStatus[row.application.status] = (byStatus[row.application.status] ?? 0) + 1;
+
+    const { items: openJobs } = await jobRepository.list({ status: "PUBLISHED", limit: 50 });
+    const ownedSkills = new Set((latest?.skills ?? profile?.skills ?? []).map((s) => s.toLowerCase()));
+    const appliedJobIds = new Set(applications.map((row) => row.job.id));
+    const recommendedJobs = openJobs
+      .filter((job) => !appliedJobIds.has(job.id))
+      .map((job) => {
+        const required = job.requiredSkills.map((s) => s.toLowerCase());
+        const matched = required.filter((skill) => ownedSkills.has(skill));
+        return {
+          id: job.id,
+          title: job.title,
+          matchScore: required.length ? Math.round((matched.length / required.length) * 100) : 50,
+          requiredSkills: job.requiredSkills.slice(0, 6),
+          workMode: job.workMode,
+        };
+      })
+      .sort((a, b) => b.matchScore - a.matchScore)
+      .slice(0, 5);
+
+    return {
+      profileCompletion,
+      fairhireScore: latest?.fairhireScore ?? 0,
+      atsScore: latest?.atsScore ?? 0,
+      digitalScore: digitalScore?.totalScore ?? latest?.fairhireScore ?? 0,
+      biasSignalsRemoved: latest?.biasFindings.length ?? 0,
+      resumeCount: resumes.length,
+      latestAnalysisId: latest?.id ?? null,
+      latestResumeId: resumes[0]?.id ?? null,
+      recommendation: latest?.recommendation ?? null,
+      scoreTrend: [...analyses]
+        .reverse()
+        .map((analysis, index) => ({ label: `v${index + 1}`, fairhire: analysis.fairhireScore, ats: analysis.atsScore })),
+      skillRadar: latest
+        ? [
+            { subject: "Skills", score: latest.skillScore },
+            { subject: "Experience", score: latest.experienceScore },
+            { subject: "Projects", score: latest.projectScore },
+            { subject: "Education", score: latest.educationScore },
+            { subject: "ATS", score: latest.atsScore },
+          ]
+        : [],
+      topSkills: latest?.skills.slice(0, 12) ?? profile?.skills.slice(0, 12) ?? [],
+      missingSkills: latest?.missingSkills.slice(0, 8) ?? [],
+      suggestions: latest?.suggestions ?? [],
+      applications: { total: applications.length, byStatus },
+      recommendedJobs,
+      unreadNotifications: unread,
+      interviewCount: interviews.length,
+      chatCount: chats.length,
+    };
+  },
+
+  async hrDashboard(session: SessionPayload): Promise<HrDashboard> {
+    const { items: jobs } = await jobRepository.list({ createdBy: session.role === "HR" ? session.sub : undefined, limit: 100 });
+    const jobIds = jobs.map((job) => job.id);
+    const [pipeline, averages, ranked, applicationRows, interviews] = await Promise.all([
+      applicationRepository.statusCounts(jobIds),
+      analysisRepository.averages(),
+      jobService.rankCandidates({ limit: 6 }),
+      applicationRepository.listForJobs(jobIds),
+      interviewRepository.countAll(),
+    ]);
+
+    const skillCounts = new Map<string, number>();
+    for (const job of jobs) {
+      for (const skill of job.requiredSkills) skillCounts.set(skill, (skillCounts.get(skill) ?? 0) + 1);
+    }
+
+    const trendMap = new Map<string, number>();
+    for (const row of applicationRows) {
+      const key = row.application.createdAt.toISOString().slice(0, 10);
+      trendMap.set(key, (trendMap.get(key) ?? 0) + 1);
+    }
+
+    return {
+      totalJobs: jobs.length,
+      publishedJobs: jobs.filter((job) => job.status === "PUBLISHED").length,
+      totalApplications: applicationRows.length,
+      interviews,
+      pipeline,
+      averageFairhireScore: averages.fairhire,
+      averageAtsScore: averages.ats,
+      topCandidates: ranked.map((candidate) => ({
+        candidateId: candidate.candidateId,
+        displayName: candidate.displayName,
+        fairhireScore: candidate.fairhireScore,
+        skillMatch: candidate.skillMatch,
+        recommendation: candidate.recommendation,
+      })),
+      skillDemand: [...skillCounts.entries()].map(([skill, count]) => ({ skill, count })).sort((a, b) => b.count - a.count).slice(0, 8),
+      applicationTrend: [...trendMap.entries()].map(([date, value]) => ({ date, value })).sort((a, b) => a.date.localeCompare(b.date)).slice(-14),
+    };
+  },
+
+  async adminDashboard(): Promise<AdminDashboard> {
+    const [usersByRole, totalResumes, averages, engineUsage, agentUsage, aiRequests, signupTrend, totalJobs, totalApplications, recentLogs] =
+      await Promise.all([
+        userRepository.countByRole(),
+        resumeRepository.countAll(),
+        analysisRepository.averages(),
+        analysisRepository.engineUsage(),
+        agentLogRepository.usageByAgent(),
+        agentLogRepository.countAll(),
+        userRepository.signupTrend(14),
+        jobRepository.countAll(),
+        applicationRepository.countAll(),
+        agentLogRepository.recent(12),
+      ]);
+
+    return {
+      totalUsers: Object.values(usersByRole).reduce((sum, value) => sum + value, 0),
+      usersByRole,
+      totalResumes,
+      totalAnalyses: averages.total,
+      totalJobs,
+      totalApplications,
+      aiRequests,
+      agentUsage,
+      engineUsage,
+      signupTrend,
+      averageScores: { fairhire: averages.fairhire, ats: averages.ats, bias: averages.bias },
+      recentAgentLogs: recentLogs.map((log) => ({
+        agentName: log.agentName,
+        engine: log.engine,
+        status: log.status,
+        executionTimeMs: log.executionTimeMs,
+        createdAt: log.createdAt.toISOString(),
+      })),
+    };
+  },
+};
