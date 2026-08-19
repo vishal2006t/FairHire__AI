@@ -202,7 +202,7 @@ export const EmailOutbox: Model<EmailOutboxDocument> =
 export const DIGITAL_PROVIDERS = ["GITHUB", "LINKEDIN", "LEETCODE", "PORTFOLIO"] as const;
 
 export interface DigitalProfileDocument extends BaseDocumentFields {
-  candidateId: Types.ObjectId;
+  candidateId: string;
   provider: (typeof DIGITAL_PROVIDERS)[number];
   handle: string;
   score: number;
@@ -213,7 +213,7 @@ export interface DigitalProfileDocument extends BaseDocumentFields {
 
 const digitalProfileSchema = new Schema<DigitalProfileDocument>(
   {
-    candidateId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    candidateId: { type: String, ref: "User", required: true },
     provider: { type: String, enum: { values: [...DIGITAL_PROVIDERS], message: "`{VALUE}` is not a supported provider." }, required: true },
     handle: { type: String, required: true, maxlength: 200 },
     score: { type: Number, default: 0, min: 0, max: 100 },
@@ -274,3 +274,115 @@ chatMessageSchema.plugin(basePlugin);
 chatMessageSchema.index({ chatId: 1, createdAt: 1 }, { name: "chat_messages_chat_created_idx" });
 export const ChatMessage: Model<ChatMessageDocument> =
   models.ChatMessage ?? model<ChatMessageDocument>("ChatMessage", chatMessageSchema);
+
+/**
+ * TRAINING COURSES - catalog of available courses (admin-managed).
+ */
+export const TRAINING_COURSE_LEVELS = ["BEGINNER", "INTERMEDIATE", "ADVANCED"] as const;
+export type TrainingCourseLevelType = (typeof TRAINING_COURSE_LEVELS)[number];
+
+export interface TrainingCourseDocument extends BaseDocumentFields {
+  name: string;
+  title: string;
+  description?: string | null;
+  skillsCovered: string[];
+  duration: string;
+  level: TrainingCourseLevelType;
+  content: string;
+  status: "ACTIVE" | "ARCHIVED";
+}
+
+const trainingCourseSchema = new Schema<TrainingCourseDocument>(
+  {
+    name: { type: String, required: [true, "Course name is required."], maxlength: 160 },
+    title: { type: String, default: "" },
+    description: { type: String, default: null, maxlength: 2000 },
+    skillsCovered: { type: [String], default: [], validate: { validator: (v: string[]) => v.length <= 80, message: "Too many skills." } },
+    duration: { type: String, default: "0 weeks", maxlength: 60 },
+    level: { type: String, enum: { values: [...TRAINING_COURSE_LEVELS], message: "`{VALUE}` is not a valid level." }, default: "BEGINNER" },
+    content: { type: String, default: "", maxlength: 10000 },
+    status: { type: String, enum: { values: ["ACTIVE", "ARCHIVED"], message: "`{VALUE}` is not a valid course status." }, default: "ACTIVE" },
+  },
+  baseSchemaOptions,
+);
+
+trainingCourseSchema.plugin(basePlugin);
+trainingCourseSchema.index({ skillsCovered: 1 }, { name: "training_courses_skills_idx" });
+trainingCourseSchema.index({ status: 1 }, { name: "training_courses_status_idx" });
+trainingCourseSchema.index({ name: 1 }, { name: "training_courses_name_idx" });
+
+export const TrainingCourse: Model<TrainingCourseDocument> =
+  models.TrainingCourse ?? model<TrainingCourseDocument>("TrainingCourse", trainingCourseSchema);
+
+/**
+ * TRAINING RECOMMENDATIONS - courses recommended for a candidate.
+ */
+export type TrainingRecommendationStatusType = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export interface TrainingRecommendationDocument extends BaseDocumentFields {
+  candidateId: string;
+  courseId: Types.ObjectId;
+  courseName: string;
+  matchedSkills: string[];
+  skillsCovered: string[];
+  matchScore: number;
+  reason: string;
+  status: TrainingRecommendationStatusType;
+}
+
+const trainingRecommendationSchema = new Schema<TrainingRecommendationDocument>(
+  {
+    candidateId: { type: String, ref: "User", required: [true, "candidateId is required."] },
+    courseId: { type: Schema.Types.ObjectId, ref: "TrainingCourse", required: [true, "courseId is required."] },
+    courseName: { type: String, required: [true, "Course name is required."], maxlength: 160 },
+    matchedSkills: { type: [String], default: [] },
+    skillsCovered: { type: [String], default: [] },
+    matchScore: { type: Number, default: 0, min: 0, max: 100 },
+    reason: { type: String, default: "", maxlength: 1000 },
+    status: { type: String, enum: { values: ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"], message: "`{VALUE}` is not a valid status." }, default: "NOT_STARTED" },
+  },
+  baseSchemaOptions,
+);
+
+trainingRecommendationSchema.plugin(basePlugin);
+trainingRecommendationSchema.index({ candidateId: 1, courseId: 1 }, { name: "training_recs_candidate_course_idx" });
+trainingRecommendationSchema.index({ candidateId: 1, status: 1 }, { name: "training_recs_candidate_status_idx" });
+
+export const TrainingRecommendation: Model<TrainingRecommendationDocument> =
+  models.TrainingRecommendation ?? model<TrainingRecommendationDocument>("TrainingRecommendation", trainingRecommendationSchema);
+
+/**
+ * ASSESSMENT HISTORY - immutable score snapshots (for reassessment).
+ */
+export interface AssessmentHistoryDocument extends BaseDocumentFields {
+  candidateId: string;
+  resumeId?: Types.ObjectId | null;
+  score: number;
+  rating: string;
+  skillGap: string[];
+  recommendation: string;
+  notes?: string | null;
+  previousScore?: number | null;
+  scoreDelta?: number | null;
+}
+
+const assessmentHistorySchema = new Schema<AssessmentHistoryDocument>(
+  {
+    candidateId: { type: String, ref: "User", required: [true, "candidateId is required."] },
+    resumeId: { type: Schema.Types.ObjectId, ref: "Resume", default: null },
+    score: { type: Number, required: [true, "Score is required."], min: 0, max: 100 },
+    rating: { type: String, default: "Needs Improvement", maxlength: 30 },
+    skillGap: { type: [String], default: [] },
+    recommendation: { type: String, default: "Needs Improvement", maxlength: 40 },
+    notes: { type: String, default: null, maxlength: 2000 },
+    previousScore: { type: Number, default: null, min: 0, max: 100 },
+    scoreDelta: { type: Number, default: null },
+  },
+  baseSchemaOptions,
+);
+
+assessmentHistorySchema.plugin(basePlugin);
+assessmentHistorySchema.index({ candidateId: 1, createdAt: -1 }, { name: "assessments_candidate_created_idx" });
+
+export const AssessmentHistory: Model<AssessmentHistoryDocument> =
+  models.AssessmentHistory ?? model<AssessmentHistoryDocument>("AssessmentHistory", assessmentHistorySchema);

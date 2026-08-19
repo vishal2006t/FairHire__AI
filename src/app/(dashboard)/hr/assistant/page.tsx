@@ -14,7 +14,10 @@ export default async function HrAssistantPage() {
   return (
     <div>
       <SectionHeading title="AI assistant" description="Recruitment strategy, role scoping and interview design support." />
-      <ChatWorkspace initialChats={chats.map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt.toISOString() }))} />
+      <ChatWorkspace
+        initialChats={chats.map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt.toISOString() }))}
+        userName={session.name}
+      />
     </div>
   );
 }

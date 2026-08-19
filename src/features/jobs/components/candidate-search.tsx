@@ -115,8 +115,8 @@ export function CandidateSearch({ initial, jobs }: { initial: RankedCandidateVie
                       </div>
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1.5">
-                      {candidate.matchedSkills.slice(0, 8).map((skill) => <Badge key={skill} tone="success">{skill}</Badge>)}
-                      {candidate.missingSkills.slice(0, 5).map((skill) => <Badge key={skill} tone="warning">missing: {skill}</Badge>)}
+                      {candidate.matchedSkills.slice(0, 8).map((skill, sIdx) => <Badge key={`cand-${candidate.candidateId}-m-${skill}-${sIdx}`} tone="success">{skill}</Badge>)}
+                      {candidate.missingSkills.slice(0, 5).map((skill, sIdx) => <Badge key={`cand-${candidate.candidateId}-ms-${skill}-${sIdx}`} tone="warning">missing: {skill}</Badge>)}
                     </div>
                     {expanded === candidate.candidateId ? (
                       <p className="mt-3 rounded-xl bg-[var(--surface-muted)] p-3 text-sm text-[var(--muted-foreground)]">{candidate.explanation}</p>

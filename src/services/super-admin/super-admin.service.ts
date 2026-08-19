@@ -96,7 +96,7 @@ export const superAdminService = {
 
   /** CEO-only sign-in. Any non SUPER_ADMIN credential is rejected with 403. */
   async login(input: { email: string; password: string; ip?: string; device?: string }): Promise<AuthResult> {
-    await connectDatabase().catch(() => undefined);
+        await connectDatabase();
     await this.bootstrap();
     const user = await userRepository.findByEmail(input.email);
     if (!user) throw new UnauthorizedError("Invalid email or password.");

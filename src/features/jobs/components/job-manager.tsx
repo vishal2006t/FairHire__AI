@@ -163,7 +163,7 @@ export function JobManager({ jobs }: { jobs: JobRow[] }) {
               </CardHeader>
               <CardContent className="space-y-3">
                 <div className="flex flex-wrap gap-1.5">
-                  {job.requiredSkills.slice(0, 6).map((skill) => <Badge key={skill} tone="primary">{skill}</Badge>)}
+                  {job.requiredSkills.slice(0, 6).map((skill, sIdx) => <Badge key={`jm-${job.id}-${skill}-${sIdx}`} tone="primary">{skill}</Badge>)}
                 </div>
                 <p className="text-xs text-[var(--muted-foreground)]">{job.experienceRequired}+ years · {job.workMode.toLowerCase()}</p>
                 <div className="flex gap-2">

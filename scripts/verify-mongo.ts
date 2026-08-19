@@ -78,8 +78,8 @@ async function main(): Promise<void> {
     await expectRejection("regex validator rejects a malformed email", () => User.create({ name: "Ann Lee", email: "not-an-email", passwordHash: "x" }), /not a valid email/);
     await expectRejection("enum validator rejects an unknown role", () => User.create({ name: "Ann Lee", email: "e@f.co", passwordHash: "x", role: "WIZARD" as never }), /not a supported role/);
     await expectRejection("length validator rejects an over-long name", () => User.create({ name: "x".repeat(200), email: "g@h.co", passwordHash: "x" }), /must not exceed 80/);
-    await expectRejection("numeric bound rejects a score above 100", () => ResumeAnalysis.create({ resumeId: new mongoose.Types.ObjectId(), candidateId: new mongoose.Types.ObjectId(), fairhireScore: 140 }), /cannot exceed 100/);
-    await expectRejection("path traversal rejected in a file name", () => Resume.create({ candidateId: new mongoose.Types.ObjectId(), fileName: "../../etc/passwd", fileType: "application/pdf" }), /path separators/);
+    await expectRejection("numeric bound rejects a score above 100", () => ResumeAnalysis.create({ resumeId: new mongoose.Types.ObjectId(), candidateId: "00000000-0000-0000-0000-000000000001", fairhireScore: 140 }), /cannot exceed 100/);
+    await expectRejection("path traversal rejected in a file name", () => Resume.create({ candidateId: "00000000-0000-0000-0000-000000000001", fileName: "../../etc/passwd", fileType: "application/pdf" }), /path separators/);
     await expectRejection("custom cross-field rule rejects an inverted salary band", () => Job.create({ createdByUser: new mongoose.Types.ObjectId(), title: "Engineer", description: "d".repeat(50), requiredSkills: ["react"], salaryMin: 90_000, salaryMax: 40_000 }), /Minimum salary/);
     await expectRejection("employee ID format enforced", () => HrProfile.create({ userId: new mongoose.Types.ObjectId(), employeeId: "BADID", department: "TA", designation: "Recruiter" }), /HR-0001/);
 
@@ -100,8 +100,8 @@ async function main(): Promise<void> {
     const serialised = JSON.parse(JSON.stringify(candidate.toJSON())) as Record<string, unknown>;
     check("toJSON strips secrets and exposes id", !("passwordHash" in serialised) && typeof serialised.id === "string");
 
-    await Resume.create({ candidateId: candidate._id, fileName: "cv.pdf", fileType: "application/pdf", rawText: "Priya Sharma, Female, 27", parsedText: "Priya Sharma", anonymizedText: "[REDACTED_NAME]" });
-    const reviewerView = await Resume.findOne({ candidateId: candidate._id }).lean();
+    await Resume.create({ candidateId: candidate._id.toString(), fileName: "cv.pdf", fileType: "application/pdf", rawText: "Priya Sharma, Female, 27", parsedText: "Priya Sharma", anonymizedText: "[REDACTED_NAME]" });
+    const reviewerView = await Resume.findOne({ candidateId: candidate._id.toString() }).lean();
     check("resume source text hidden from a default (reviewer) read", !("rawText" in (reviewerView ?? {})) && Boolean(reviewerView?.anonymizedText));
 
     /* ------------------------------------------------------- soft delete */
@@ -163,7 +163,7 @@ async function main(): Promise<void> {
     try {
       await withMongoTransaction(async (session) => {
         const [created] = await User.create([{ name: "TX User", email: "tx@fairhire.test", passwordHash: "$2b$12$hash" }], { session, ordered: true });
-        await CandidateProfile.create([{ userId: created!._id }], { session, ordered: true });
+        await CandidateProfile.create([{ userId: created!._id.toString() }], { session, ordered: true });
         // Force a failure after two successful writes.
         throw new Error("simulated downstream failure");
       });
@@ -176,7 +176,7 @@ async function main(): Promise<void> {
 
     const committed = await withMongoTransaction(async (session) => {
       const [created] = await User.create([{ name: "Atomic User", email: "atomic@fairhire.test", passwordHash: "$2b$12$hash" }], { session, ordered: true });
-      await CandidateProfile.create([{ userId: created!._id, professionalTitle: "Engineer" }], { session, ordered: true });
+      await CandidateProfile.create([{ userId: created!._id.toString(), professionalTitle: "Engineer" }], { session, ordered: true });
       return created!;
     });
     check("successful transaction commits every write", Boolean(committed) && (await CandidateProfile.countDocuments({})) === 1);

@@ -90,8 +90,13 @@ const globalForMongo = globalThis as GlobalMongo;
  * Shared MongoDB Atlas client.
  * Reuses the same client during Next.js development hot reloads and production
  * warm starts.
+ *
+ * These are `let` (not `const`) so that `recreateClient()` can install a fresh
+ * MongoClient when the driver's topology has been closed by a fatal network/TLS
+ * error — in driver v7 the old client's `connect()` throws "Topology is closed"
+ * instead of reopening, so a brand-new instance is the only recovery path.
  */
-export const mongoClient =
+let mongoClient: MongoClient =
   globalForMongo.__fairhireMongoClient ?? new MongoClient(RESOLVED_MONGODB_URI, MONGO_OPTIONS);
 
 if (process.env.NODE_ENV !== "production") {
@@ -99,7 +104,7 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 /** MongoDB database instance. */
-export const db = globalForMongo.__fairhireMongoDb ?? mongoClient.db(DB_NAME);
+let db: Db = globalForMongo.__fairhireMongoDb ?? mongoClient.db(DB_NAME);
 
 if (process.env.NODE_ENV !== "production") {
   globalForMongo.__fairhireMongoDb = db;
@@ -124,8 +129,28 @@ export interface ConnectionHealth {
 }
 
 /**
+ * Creates a fresh MongoClient and Db when the current client's topology has been
+ * closed by a fatal error. In MongoDB driver v7, calling `connect()` on a client
+ * whose topology was closed (by a network/TLS failure, not a graceful `close()`)
+ * throws "Topology is closed" instead of reopening — a brand-new instance is the
+ * only recovery path.
+ */
+function recreateClient(): void {
+  mongoClient = new MongoClient(RESOLVED_MONGODB_URI, MONGO_OPTIONS);
+  db = mongoClient.db(DB_NAME);
+  if (process.env.NODE_ENV !== "production") {
+    globalForMongo.__fairhireMongoClient = mongoClient;
+    globalForMongo.__fairhireMongoDb = db;
+  }
+}
+
+/**
  * Connect to MongoDB Atlas. Also ensures the application indexes exist so the
  * dev/test flows work out of the box; failures are logged, never fatal.
+ *
+ * If the topology has been closed by a fatal error, `recreateClient()` builds a
+ * fresh MongoClient so the connection can actually recover — `connect()` on the
+ * stale client would throw "Topology is closed".
  */
 let indexesEnsured: Promise<void> | null = null;
 
@@ -136,6 +161,25 @@ export async function connectDatabase(): Promise<Db> {
     logger.info("mongodb.connected", { database: DB_NAME });
     return db;
   } catch (error) {
+    const message = error instanceof Error ? error.message : "Unknown MongoDB error";
+
+    // The topology was closed by a fatal error. `connect()` on the stale
+    // client will not reopen it — spin up a fresh MongoClient and retry.
+    if (message.includes("Topology is closed") || message.includes("Server selection")) {
+      logger.warn("mongo.recreating_closed_client", { database: DB_NAME, reason: message });
+      recreateClient();
+      try {
+        await mongoClient.connect();
+        await db.command({ ping: 1 });
+        logger.info("mongodb.reconnected", { database: DB_NAME });
+        return db;
+      } catch (retryError) {
+        const retryMessage = retryError instanceof Error ? retryError.message : "unknown reconnect error";
+        logger.error("mongodb.reconnect_failed", { message: retryMessage });
+        throw new Error(`Database connection failed: ${retryMessage}`);
+      }
+    }
+
     const errorDetails = {
       message: error instanceof Error ? error.message : "Unknown MongoDB error",
       code: error instanceof Error && "code" in error ? (error as Error & { code: string }).code : undefined,
@@ -206,6 +250,11 @@ export async function checkConnection(): Promise<ConnectionHealth> {
 
 /**
  * Retry a MongoDB operation with exponential backoff for transient faults.
+ *
+ * When the error indicates a closed topology ("Topology is closed",
+ * "Server selection timeout"), the cached connection is dead — `connectDatabase()`
+ * is called before the retry so the next attempt uses a re-established pool
+ * instead of failing again on the same stale client.
  */
 export async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
   let lastError: unknown;
@@ -216,6 +265,20 @@ export async function withRetry<T>(operation: () => Promise<T>, attempts = 3): P
     } catch (error) {
       lastError = error;
       if (attempt === attempts - 1) throw error;
+
+      const message = error instanceof Error ? error.message : "";
+      const isTopologyError =
+        message.includes("Topology is closed") ||
+        message.includes("Server selection timeout") ||
+        message.includes("MongoServerSelectionError");
+
+      if (isTopologyError) {
+        logger.warn("mongodb.topology_retry", { attempt: attempt + 1, reason: message });
+        await connectDatabase().catch((retryErr) => {
+          const msg = retryErr instanceof Error ? retryErr.message : "unknown";
+          logger.error("mongodb.retry_reconnect_failed", { message: msg });
+        });
+      }
 
       const delay = 150 * 2 ** attempt;
       logger.warn("mongodb.retry", { attempt: attempt + 1, delayMs: delay });
@@ -386,9 +449,28 @@ let connectPromise: Promise<Db> | null = null;
 /**
  * Ensures a connected database and brings up the indexes. Subsequent calls
  * reuse the same in-flight work.
+ *
+ * If the cached connection has gone stale (e.g. the topology was closed by a
+ * network error), the cache is reset so the next call re-establishes the
+ * connection through `connectDatabase()` — which itself can recreate the
+ * MongoClient when the topology can't be reopened.
  */
 export async function getDb(): Promise<Db> {
-  connectPromise ??= (async () => {
+    if (connectPromise) {
+    try {
+      // Quick liveness probe — if the cached connection is dead, reset and
+      // fall through to a fresh connect attempt below.
+      await db.command({ ping: 1 });
+      if (indexesEnsured) await indexesEnsured;
+      return db;
+    } catch {
+      // Topology went stale since the promise resolved — discard the cache.
+      connectPromise = null;
+      indexesEnsured = null;
+    }
+  }
+
+    connectPromise ??= (async () => {
     await connectDatabase();
     indexesEnsured ??= ensureIndexes().catch(() => undefined);
     await indexesEnsured;
@@ -396,3 +478,7 @@ export async function getDb(): Promise<Db> {
   })();
   return connectPromise;
 }
+
+// Re-export the client/db as live bindings (they are `let` so they can be
+// replaced by `recreateClient()` when the topology closes).
+export { mongoClient, db };

@@ -99,23 +99,23 @@ export const userRepository = {
     const changes = diffRecords(current as unknown as Record<string, unknown>, payload as Record<string, unknown>);
     const set = withVersionBump(payload as unknown as Record<string, unknown>, options.actorId);
 
-    const { value } = await usersColl.findOneAndUpdate(
+    const result = await usersColl.findOneAndUpdate(
       { _id: id, isDeleted: false },
       { $set: set, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true, ...(options.session ? { session: options.session } : {}) },
+      { returnDocument: "after", ...(options.session ? { session: options.session } : {}) },
     );
-    return { user: toUser(value), changes };
+    return { user: result ? toUser(result) : null, changes };
   },
 
   /** Soft delete: the row is retained and recoverable, never destroyed. */
   async softDelete(id: string, actorId?: string | null): Promise<User | null> {
     const patch = withVersionBump({ isDeleted: true, deletedAt: new Date(), isActive: false, status: "INACTIVE", updatedAt: new Date() }, actorId);
-    const { value } = await usersColl.findOneAndUpdate(
+    const result = await usersColl.findOneAndUpdate(
       { _id: id, isDeleted: false },
       { $set: patch, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return toUser(value);
+    return result ? toUser(result) : null;
   },
 
   async restore(id: string, actorId?: string | null): Promise<User | null> {
@@ -128,12 +128,12 @@ export const userRepository = {
       );
     }
     const patch = withVersionBump({ isDeleted: false, deletedAt: null, isActive: true, status: "ACTIVE", updatedAt: new Date() }, actorId);
-    const { value } = await usersColl.findOneAndUpdate(
+    const result = await usersColl.findOneAndUpdate(
       { _id: id, isDeleted: true },
       { $set: patch, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return toUser(value);
+    return result ? toUser(result) : null;
   },
 
   /** Lists soft-deleted accounts so an administrator can restore them. */
@@ -142,7 +142,7 @@ export const userRepository = {
     return normalizeIds(docs);
   },
 
-  async touchLogin(id: string): Promise<void> {
+    async touchLogin(id: string): Promise<void> {
     await usersColl.updateOne({ _id: id }, { $set: { lastLoginAt: new Date() } });
   },
 
@@ -245,12 +245,12 @@ export const userRepository = {
         throw error;
       }
     }
-    const result = await profilesColl.findOneAndUpdate(
+        const result = await profilesColl.findOneAndUpdate(
       { userId },
       { $set: { ...cleanUndefined(payload), updatedAt: new Date() }, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true, ...(options.session ? { session: options.session } : {}) },
+      { returnDocument: "after", ...(options.session ? { session: options.session } : {}) },
     );
-    return normalizeId(result.value)!;
+    return normalizeId(result)!;
   },
 
   async listProfiles(limit = 100): Promise<CandidateProfile[]> {
@@ -259,7 +259,7 @@ export const userRepository = {
   },
 
   async ensureCompany(name: string, slug: string, options: WriteOptions = {}): Promise<string> {
-    const existing = await companiesColl.findOne({ slug, isDeleted: false } as Parameters<typeof companiesColl.findOne>[0]);
+    const existing = await companiesColl.findOne({ slug, isDeleted: false });
     if (existing) return existing.id ?? existing._id;
 
     const id = newId();

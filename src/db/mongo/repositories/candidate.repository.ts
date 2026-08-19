@@ -10,13 +10,15 @@ export const mongoCandidateRepository = {
   },
 
   async findByUserId(userId: string | Types.ObjectId): Promise<CandidateProfileDocument | null> {
-    return CandidateProfile.findOne({ userId }).lean<CandidateProfileDocument>().exec();
+    // Profiles store `userId` as a string (UUID in the app). Normalise before
+    // querying so a caller passing an ObjectId (test scripts) still type-checks.
+    return CandidateProfile.findOne({ userId: String(userId) }).lean<CandidateProfileDocument>().exec();
   },
 
   async upsert(userId: string | Types.ObjectId, payload: Partial<CandidateProfileDocument>): Promise<CandidateProfileDocument> {
     return CandidateProfile.findOneAndUpdate(
-      { userId },
-      { $set: payload, $setOnInsert: { userId } },
+      { userId: String(userId) },
+      { $set: payload, $setOnInsert: { userId: String(userId) } },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
     )
       .lean<CandidateProfileDocument>()

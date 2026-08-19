@@ -302,12 +302,12 @@ export const digitalScoreRepository = {
       if (isDuplicateKey(error)) {
         const found = await digitalScoresColl.findOne({ candidateId });
         if (found) {
-          const { value } = await digitalScoresColl.findOneAndUpdate(
+          const result = await digitalScoresColl.findOneAndUpdate(
             { candidateId },
             { $set: { ...scores, updatedAt: new Date() } },
-            { returnDocument: "after", includeResultMetadata: true },
+            { returnDocument: "after" },
           );
-          return normalizeId(value)!;
+          return normalizeId(result)!;
         }
       }
       throw error;
@@ -366,21 +366,21 @@ export const interviewRepository = {
   },
 
   async saveAnswers(id: string, answers: InterviewAnswer[], status: InterviewStatus): Promise<Interview | null> {
-    const { value } = await interviewsColl.findOneAndUpdate(
+    const result = await interviewsColl.findOneAndUpdate(
       { _id: id },
       { $set: { answers, status, updatedAt: new Date() } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return normalizeId(result);
   },
 
   async complete(id: string, payload: { overallScore: number; recommendation: string; feedback: string }): Promise<Interview | null> {
-    const { value } = await interviewsColl.findOneAndUpdate(
+        const result = await interviewsColl.findOneAndUpdate(
       { _id: id },
       { $set: { ...payload, status: "COMPLETED", updatedAt: new Date() } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return normalizeId(result);
   },
 
   async countAll(): Promise<number> {

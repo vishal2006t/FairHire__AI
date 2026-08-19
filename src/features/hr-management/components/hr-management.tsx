@@ -408,7 +408,7 @@ export function HrManagement({ initial, total }: { initial: HrView[]; total: num
                 </p>
                 <div className="flex flex-wrap gap-1">
                   {PERMISSION_KEYS.filter((permission) => row.permissions[permission.key]).map((permission) => (
-                    <span key={permission.key} className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] text-[var(--muted-foreground)]">
+                    <span key={`${row.userId}-${permission.key}`} className="rounded-md bg-[var(--surface-muted)] px-2 py-0.5 text-[10px] text-[var(--muted-foreground)]">
                       {permission.label}
                     </span>
                   ))}

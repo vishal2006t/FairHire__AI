@@ -8,6 +8,10 @@ import { ForbiddenError, NotFoundError, ValidationError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
 import { textExtractionService } from "@/services/resume/text-extraction.service";
 import type { JobContext } from "@/services/ai/deterministic/resume-engine";
+import { detectAcademicStage, extractAcademicEvidence } from "@/services/academic/academic-year.service";
+import { generateCareerRoadmap } from "@/services/career-roadmap";
+import { CareerRoadmap } from "@/db/mongo/models/resume.model";
+import { connectMongo } from "@/db/mongo/connection";
 import type { Resume, ResumeAnalysis } from "@/db/schema";
 import type { SessionPayload } from "@/services/auth/token.service";
 
@@ -105,18 +109,23 @@ async function analyzeAndPersist(resume: Resume, jobId?: string): Promise<Resume
       experienceYears: result.analysis.experienceYears,
       educationSummary: result.analysis.educationSummary,
       recommendation: result.analysis.recommendation,
-      explanation: result.analysis.explanation,
+                  explanation: result.analysis.explanation,
       engine: result.engine,
       modelUsed: result.model,
       tokensUsed: result.tokensUsed,
       processingTimeMs: result.processingTimeMs,
-      breakdown: {
-        skills: result.analysis.skillScore,
-        experience: result.analysis.experienceScore,
-        projects: result.analysis.projectScore,
-        education: result.analysis.educationScore,
-        certifications: Math.max(0, result.analysis.fairHireScore - result.analysis.skillScore / 2),
-      },
+      /* Phase 2 */
+      categoryScores: result.analysis.categoryScores,
+      rating: result.analysis.rating,
+      jobReadiness: result.analysis.jobReadiness,
+      scoreVersion: result.analysis.scoreVersion,
+      calculatedAt: new Date(),
+      internships: result.analysis.internships,
+      achievements: result.analysis.achievements,
+      department: result.analysis.department,
+      degree: result.analysis.degree,
+      graduationYear: result.analysis.graduationYear,
+      studentStatus: result.analysis.studentStatus,
     });
 
     // Keep the candidate profile in sync with the freshest extracted evidence.
@@ -124,6 +133,42 @@ async function analyzeAndPersist(resume: Resume, jobId?: string): Promise<Resume
       skills: result.analysis.skills.slice(0, 60),
       experienceYears: result.analysis.experienceYears,
     });
+
+    // Automatically generate (or refresh) the candidate's career roadmap from
+    // the detected academic stage and the real skill gaps - deterministic, no AI.
+    try {
+      await connectMongo();
+      const stage = detectAcademicStage(extractAcademicEvidence(result.analysis));
+      const targetRole = result.analysis.degree ?? "Software Engineer";
+      const generated = await generateCareerRoadmap(
+        resume.candidateId,
+        targetRole,
+        result.analysis.missingSkills,
+        stage,
+      );
+      const existing = await CareerRoadmap.findOne({ candidateId: resume.candidateId, isDeleted: false }).exec();
+      if (existing) {
+        existing.targetRole = generated.targetRole;
+        existing.steps = generated.steps;
+        existing.progress = generated.progress;
+        await existing.save();
+      } else {
+        await CareerRoadmap.create([
+          {
+            candidateId: resume.candidateId,
+            targetRole: generated.targetRole,
+            steps: generated.steps,
+            progress: generated.progress,
+          },
+        ]);
+      }
+    } catch (roadmapError) {
+      // Roadmap generation is best-effort - never fail the whole analysis.
+      logger.warn("resume.roadmap_skip", {
+        candidateId: resume.candidateId,
+        message: roadmapError instanceof Error ? roadmapError.message : "roadmap generation failed",
+      });
+    }
 
     await notificationRepository.create({
       userId: resume.candidateId,

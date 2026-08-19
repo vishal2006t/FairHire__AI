@@ -102,7 +102,7 @@ export const APPLICATION_STATUSES = [
 
 export interface ApplicationDocument extends BaseDocumentFields {
   jobId: Types.ObjectId;
-  candidateId: Types.ObjectId;
+  candidateId: string;
   resumeId?: Types.ObjectId | null;
   analysisId?: Types.ObjectId | null;
   status: (typeof APPLICATION_STATUSES)[number];
@@ -113,7 +113,7 @@ export interface ApplicationDocument extends BaseDocumentFields {
 const applicationSchema = new Schema<ApplicationDocument>(
   {
     jobId: { type: Schema.Types.ObjectId, ref: "Job", required: true },
-    candidateId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    candidateId: { type: String, ref: "User", required: true },
     resumeId: { type: Schema.Types.ObjectId, ref: "Resume", default: null },
     analysisId: { type: Schema.Types.ObjectId, ref: "ResumeAnalysis", default: null },
     status: { type: String, enum: { values: [...APPLICATION_STATUSES], message: "`{VALUE}` is not a valid application status." }, default: "APPLIED" },
@@ -145,7 +145,7 @@ export const Application: Model<ApplicationDocument> =
 export const INTERVIEW_STATUSES = ["CREATED", "IN_PROGRESS", "COMPLETED"] as const;
 
 export interface InterviewDocument extends BaseDocumentFields {
-  candidateId: Types.ObjectId;
+  candidateId: string;
   jobId?: Types.ObjectId | null;
   role: string;
   status: (typeof INTERVIEW_STATUSES)[number];
@@ -159,7 +159,7 @@ export interface InterviewDocument extends BaseDocumentFields {
 
 const interviewSchema = new Schema<InterviewDocument>(
   {
-    candidateId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    candidateId: { type: String, ref: "User", required: true },
     jobId: { type: Schema.Types.ObjectId, ref: "Job", default: null },
     role: { type: String, default: "Software Engineer", maxlength: 120 },
     status: { type: String, enum: { values: [...INTERVIEW_STATUSES], message: "`{VALUE}` is not a valid interview status." }, default: "CREATED" },

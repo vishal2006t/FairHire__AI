@@ -95,7 +95,7 @@ export function DistributionPieChart({ data }: { data: { name: string; value: nu
       <PieChart>
         <Pie data={data} dataKey="value" nameKey="name" innerRadius={54} outerRadius={86} paddingAngle={3} stroke="none">
           {data.map((entry, index) => (
-            <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+            <Cell key={`pie-cell-${entry.name}-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
           ))}
         </Pie>
         <Legend wrapperStyle={{ fontSize: 12, color: "var(--muted-foreground)" }} />

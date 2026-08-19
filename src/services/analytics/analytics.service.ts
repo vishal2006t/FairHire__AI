@@ -4,7 +4,11 @@ import { analysisRepository, resumeRepository } from "@/db/repositories/resume.r
 import { userRepository } from "@/db/repositories/user.repository";
 import { chatRepository } from "@/db/repositories/chat.repository";
 import { jobService } from "@/services/job/job.service";
+import { CareerRoadmap } from "@/db/mongo/models/resume.model";
+import { AssessmentHistory, TrainingRecommendation } from "@/db/mongo/models/platform.model";
 import type { SessionPayload } from "@/services/auth/token.service";
+import { connectMongo } from "@/db/mongo/connection";
+import { AcademicStage, detectAcademicStage, extractAcademicEvidence, getAcademicStageLabel } from "@/services/academic/academic-year.service";
 
 export interface CandidateDashboard {
   profileCompletion: number;
@@ -26,6 +30,30 @@ export interface CandidateDashboard {
   unreadNotifications: number;
   interviewCount: number;
   chatCount: number;
+  /* Phase 2: Imports real Phase-2 data points */
+  jobReadiness: number;
+  rating: string | null;
+  department: string | null;
+  degree: string | null;
+  studentStatus: string | null;
+  targetJobRole: string | null;
+  academicStage: string;
+  stageLabel: string;
+  roadmap: {
+    steps: number;
+    completedSteps: number;
+    progress: number;
+    details: {
+      id: string;
+      title: string;
+      description: string;
+      skills: string[];
+      estimatedDuration: string;
+      status: string;
+    }[];
+  } | null;
+  trainingRecommendations: { courseName: string; courseId: string | null; matchScore: number; status: string }[];
+  assessmentHistory: { score: number; rating: string | null; improvement: number | null; date: Date }[];
 }
 
 export interface HrDashboard {
@@ -58,6 +86,9 @@ export interface AdminDashboard {
 
 export const analyticsService = {
   async candidateDashboard(session: SessionPayload): Promise<CandidateDashboard> {
+    // Ensure MongoDB (Mongoose) connection is established before any model queries
+    await connectMongo();
+
     const [profile, analyses, resumes, applications, digitalScore, unread, interviews, chats] = await Promise.all([
       userRepository.findProfile(session.sub),
       analysisRepository.listForCandidate(session.sub, 8),
@@ -102,6 +133,21 @@ export const analyticsService = {
       .sort((a, b) => b.matchScore - a.matchScore)
       .slice(0, 5);
 
+    // Phase 2: real roadmap, training recommendations, and assessment history
+    const [roadmap, trainings, assessments] = await Promise.all([
+      CareerRoadmap.findOne({ candidateId: session.sub, isDeleted: false }).lean().exec(),
+      TrainingRecommendation.find({ candidateId: session.sub, isDeleted: false })
+        .sort({ createdAt: -1 })
+        .limit(5)
+        .lean()
+        .exec(),
+      AssessmentHistory.find({ candidateId: session.sub, isDeleted: false })
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .lean()
+        .exec(),
+    ]);
+
     return {
       profileCompletion,
       fairhireScore: latest?.fairhireScore ?? 0,
@@ -132,6 +178,50 @@ export const analyticsService = {
       unreadNotifications: unread,
       interviewCount: interviews.length,
       chatCount: chats.length,
+      jobReadiness: latest?.jobReadiness ?? 0,
+      rating: latest?.rating ?? null,
+      department: latest?.department ?? (profile as any)?.department ?? null,
+      degree: latest?.degree ?? (profile as any)?.degree ?? null,
+      studentStatus: latest?.studentStatus ?? null,
+      targetJobRole: (profile as any)?.targetJobRole ?? profile?.professionalTitle ?? roadmap?.targetRole ?? null,
+      roadmap: roadmap
+        ? {
+            steps: roadmap.steps.length,
+            completedSteps: roadmap.steps.filter((s) => s.status === "COMPLETED").length,
+            progress: roadmap.progress,
+            details: roadmap.steps.map((step) => ({
+              id: step.id,
+              title: step.title,
+              description: step.description,
+              skills: step.skills ?? [],
+              estimatedDuration: step.estimatedDuration,
+              status: step.status,
+            })),
+          }
+        : null,
+      /* Phase 2: Add academic stage detection from resume analysis */
+      academicStage: latest
+        ? detectAcademicStage(extractAcademicEvidence(latest))
+        : profile
+        ? detectAcademicStage(extractAcademicEvidence(profile))
+        : ("unknown" as AcademicStage),
+      stageLabel: latest
+        ? getAcademicStageLabel(detectAcademicStage(extractAcademicEvidence(latest)))
+        : profile
+        ? getAcademicStageLabel(detectAcademicStage(extractAcademicEvidence(profile)))
+        : "Academic Stage Unknown",
+      trainingRecommendations: trainings.map((t) => ({
+        courseName: t.courseName,
+        courseId: t.courseId?.toString() ?? null,
+        matchScore: t.matchScore,
+        status: t.status,
+      })),
+      assessmentHistory: assessments.map((a) => ({
+        score: a.score,
+        rating: a.rating ?? null,
+        improvement: a.scoreDelta ?? null,
+        date: a.createdAt,
+      })),
     };
   },
 

@@ -171,10 +171,11 @@ export const authService = {
    * Only candidates may register themselves - HR accounts are provisioned by the
    * CEO and the super admin is bootstrapped from configuration.
    */
-  async register(input: { name: string; email: string; password: string; role: UserRole }): Promise<AuthResult> {
+    async register(input: { name: string; email: string; password: string; role: UserRole }): Promise<AuthResult> {
     if (input.role !== "CANDIDATE") {
       throw new ForbiddenError("Only candidate accounts can be created through public registration.");
     }
+    await connectDatabase();
     const existing = await userRepository.findByEmail(input.email);
     if (existing) throw new ConflictError("An account with this email already exists.");
 
@@ -200,9 +201,9 @@ export const authService = {
     return buildResult(user, accessToken);
   },
 
-  /** Common sign-in for every role. The role determines the landing route. */
+    /** Common sign-in for every role. The role determines the landing route. */
   async login(input: { email: string; password: string; ip?: string; device?: string }): Promise<AuthResult> {
-    await connectDatabase().catch(() => undefined);
+    await connectDatabase();
     const user = await userRepository.findByEmail(input.email);
     if (!user) throw new UnauthorizedError("Invalid email or password.");
     if (user.status === "SUSPENDED") throw new ForbiddenError("This account has been suspended. Contact your administrator.");
@@ -235,9 +236,9 @@ export const authService = {
     if (userId) await auditRepository.record({ userId, action: "AUTH_LOGOUT" });
   },
 
-  /** Rotates the access token using a valid refresh cookie. */
+    /** Rotates the access token using a valid refresh cookie. */
   async refresh(): Promise<AuthResult> {
-    await connectDatabase().catch(() => undefined);
+    await connectDatabase();
     const store = await cookies();
     const refreshToken = store.get(authConfig.refreshCookieName)?.value;
     if (!refreshToken) throw new UnauthorizedError("No refresh token present.");
@@ -310,9 +311,9 @@ export const authService = {
     return { requested: true, delivered: result.delivered };
   },
 
-  /** Consumes a single-use reset token and sets the new password. */
+    /** Consumes a single-use reset token and sets the new password. */
   async resetPassword(token: string, newPassword: string): Promise<void> {
-    await connectDatabase().catch(() => undefined);
+    await connectDatabase();
     const record = await tokenRepository.findUsable(passwordService.hashToken(token), "PASSWORD_RESET");
     if (!record) throw new UnauthorizedError("This reset link is invalid or has expired.");
 
@@ -329,9 +330,9 @@ export const authService = {
     await auditRepository.record({ userId: user.id, action: "PASSWORD_RESET_COMPLETED", metadata: { role: user.role } });
   },
 
-  /** Password change. Clears the forced-rotation flag and re-issues the session. */
+    /** Password change. Clears the forced-rotation flag and re-issues the session. */
   async changePassword(userId: string, currentPassword: string, newPassword: string): Promise<AuthResult> {
-    await connectDatabase().catch(() => undefined);
+    await connectDatabase();
     const user = await userRepository.findById(userId);
     if (!user) throw new UnauthorizedError("Account not found.");
 

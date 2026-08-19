@@ -96,13 +96,13 @@ export const hrRepository = {
     return doc;
   },
 
-  async updateProfile(userId: string, payload: Partial<NewHrProfile>): Promise<HrProfile | null> {
-    const { value } = await hrProfilesColl.findOneAndUpdate(
+async updateProfile(userId: string, payload: Partial<NewHrProfile>): Promise<HrProfile | null> {
+    const result = await hrProfilesColl.findOneAndUpdate(
       { userId },
       { $set: { ...withVersionBump(payload), updatedAt: new Date() }, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return normalizeId(result);
   },
 
   async findByUserId(userId: string): Promise<HrRecord | null> {

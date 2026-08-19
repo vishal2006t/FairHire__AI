@@ -35,6 +35,13 @@ export function RegisterForm() {
     setSubmitting(true);
     try {
       const result = await apiClient.post<AuthResult>("/api/auth/register", values);
+      // Flag this session so the dashboard can greet a brand-new account
+      // with "Welcome to FairHire, [name]..." instead of "Welcome back...".
+      try {
+        sessionStorage.setItem("fairhire-new-user", values.name.split(" ")[0] || values.name);
+      } catch {
+        // sessionStorage may be unavailable in some privacy modes; greeting falls back.
+      }
       toast.success("Account created");
       router.push(result.redirectTo);
       router.refresh();

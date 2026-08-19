@@ -5,8 +5,11 @@ export const dynamic = "force-dynamic";
 
 export default function CareerPage() {
   return (
-    <div>
-      <SectionHeading title="Career intelligence" description="A phased roadmap generated from your evidenced skills and detected gaps." />
+    <div className="space-y-6">
+      <SectionHeading
+        title="Student Career Roadmap"
+        description="A personalized 4-year engineering progression roadmap tailored to your detected department, academic year, and skill gaps."
+      />
       <CareerPlanner />
     </div>
   );

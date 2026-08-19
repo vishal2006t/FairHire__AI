@@ -26,16 +26,16 @@ export const mongoResumeRepository = {
   },
 
   async listByCandidate(candidateId: string | Types.ObjectId): Promise<ResumeDocument[]> {
-    return Resume.find({ candidateId }).sort({ createdAt: -1 }).lean<ResumeDocument[]>().exec();
+    return Resume.find({ candidateId: String(candidateId) }).sort({ createdAt: -1 }).lean<ResumeDocument[]>().exec();
   },
 
   /** Cursor pagination for candidates with long resume histories. */
   async pageByCandidate(candidateId: string | Types.ObjectId, cursor?: string | null, limit = 20): Promise<CursorResult<ResumeDocument>> {
-    return cursorPaginate(Resume, { candidateId }, { cursor, limit });
+    return cursorPaginate(Resume, { candidateId: String(candidateId) }, { cursor, limit });
   },
 
   async nextRevision(candidateId: string | Types.ObjectId): Promise<number> {
-    return (await Resume.countDocuments({ candidateId }).exec()) + 1;
+    return (await Resume.countDocuments({ candidateId: String(candidateId) }).exec()) + 1;
   },
 
   async setStatus(id: string | Types.ObjectId, status: ResumeDocument["status"], errorMessage?: string): Promise<void> {
@@ -69,7 +69,7 @@ export const mongoAnalysisRepository = {
   },
 
   async latestForCandidate(candidateId: string | Types.ObjectId): Promise<ResumeAnalysisDocument | null> {
-    return ResumeAnalysis.findOne({ candidateId }).sort({ createdAt: -1 }).lean<ResumeAnalysisDocument>().exec();
+    return ResumeAnalysis.findOne({ candidateId: String(candidateId) }).sort({ createdAt: -1 }).lean<ResumeAnalysisDocument>().exec();
   },
 
   /**
@@ -78,8 +78,8 @@ export const mongoAnalysisRepository = {
    */
   async latestForCandidates(candidateIds: (string | Types.ObjectId)[]): Promise<Map<string, ResumeAnalysisDocument>> {
     if (candidateIds.length === 0) return new Map();
-    const rows = await ResumeAnalysis.aggregate<{ _id: Types.ObjectId; doc: ResumeAnalysisDocument }>([
-      { $match: { candidateId: { $in: candidateIds }, isDeleted: false } },
+    const rows = await ResumeAnalysis.aggregate<{ _id: string; doc: ResumeAnalysisDocument }>([
+      { $match: { candidateId: { $in: candidateIds.map((id) => String(id)) }, isDeleted: false } },
       { $sort: { createdAt: -1 } },
       { $group: { _id: "$candidateId", doc: { $first: "$$ROOT" } } },
     ]).exec();

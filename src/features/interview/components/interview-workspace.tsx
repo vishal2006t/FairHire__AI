@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, Progress } from "@/components/ui/feedback";
 import { Input, Label, Select, Textarea } from "@/components/ui/field";
+import { QuestionAnswerCard } from "@/features/interview/components/question-answer-card";
 import { apiClient, ApiError } from "@/lib/api-client";
 
 interface Question {
@@ -164,34 +165,15 @@ export function InterviewWorkspace({ initialInterviews }: { initialInterviews: I
             {active.questions.map((question, index) => {
               const result = active.answers.find((answer) => answer.questionId === question.id);
               return (
-                <Card key={question.id}>
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="primary">{question.category}</Badge>
-                      <Badge tone={question.difficulty === "Hard" ? "danger" : question.difficulty === "Medium" ? "warning" : "success"}>
-                        {question.difficulty}
-                      </Badge>
-                      {result ? <Badge tone="accent">{result.score}/100</Badge> : null}
-                    </div>
-                    <CardTitle className="mt-2 text-base font-medium leading-relaxed">
-                      {index + 1}. {question.question}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2">
-                    {result ? (
-                      <>
-                        <p className="rounded-xl bg-[var(--surface-muted)] p-3 text-sm">{result.answer}</p>
-                        <p className="text-sm text-[var(--muted-foreground)]">{result.feedback}</p>
-                      </>
-                    ) : (
-                      <Textarea
-                        placeholder="Structure your answer: approach, trade-offs, complexity, outcome."
-                        value={answers[question.id] ?? ""}
-                        onChange={(event) => setAnswers({ ...answers, [question.id]: event.target.value })}
-                      />
-                    )}
-                  </CardContent>
-                </Card>
+                <QuestionAnswerCard
+                  key={question.id}
+                  question={question}
+                  index={index}
+                  value={answers[question.id] ?? ""}
+                  result={result}
+                  onChange={(val) => setAnswers({ ...answers, [question.id]: val })}
+                  isCompleted={active.status === "COMPLETED"}
+                />
               );
             })}
 

@@ -128,7 +128,7 @@ export interface ProjectEntry {
  * Relationships : 1-1 User
  */
 export interface CandidateProfileDocument extends BaseDocumentFields {
-  userId: Types.ObjectId;
+  userId: string;
   professionalTitle?: string | null;
   summary?: string | null;
   skills: string[];
@@ -145,7 +145,7 @@ export interface CandidateProfileDocument extends BaseDocumentFields {
 
 const candidateProfileSchema = new Schema<CandidateProfileDocument>(
   {
-    userId: { type: Schema.Types.ObjectId, ref: "User", required: [true, "userId is required."] },
+    userId: { type: String, ref: "User", required: [true, "userId is required."] },
     professionalTitle: { type: String, default: null, maxlength: [120, "Title must not exceed 120 characters."] },
     summary: { type: String, default: null, maxlength: [2000, "Summary must not exceed 2000 characters."] },
     skills: {

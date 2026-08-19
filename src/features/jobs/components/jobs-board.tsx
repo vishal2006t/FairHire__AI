@@ -91,8 +91,8 @@ export function JobsBoard({ jobs, applications }: { jobs: JobCardView[]; applica
                 <p className="line-clamp-3 text-sm text-[var(--muted-foreground)]">{job.description}</p>
                 <Progress value={job.matchScore} />
                 <div className="flex flex-wrap gap-1.5">
-                  {job.requiredSkills.slice(0, 6).map((skill) => (
-                    <Badge key={skill}>{skill}</Badge>
+                  {job.requiredSkills.slice(0, 6).map((skill, sIdx) => (
+                    <Badge key={`jb-${job.id}-${skill}-${sIdx}`}>{skill}</Badge>
                   ))}
                 </div>
                 <p className="text-xs text-[var(--muted-foreground)]">

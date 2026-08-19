@@ -1,4 +1,5 @@
 import mongoose, { type Connection } from "mongoose";
+import { getDb } from "@/db/connection";
 import { logger } from "@/lib/logger";
 
 /**
@@ -60,6 +61,11 @@ function connectionOptions(): mongoose.ConnectOptions {
     maxIdleTimeMS: Number(process.env.DB_POOL_IDLE_TIMEOUT ?? 30_000),
     serverSelectionTimeoutMS: Number(process.env.DB_CONNECT_TIMEOUT ?? 10_000),
     socketTimeoutMS: Number(process.env.DB_SOCKET_TIMEOUT ?? 45_000),
+    // IPv4/IPv6 compatibility — matches the native driver. Atlas AAAA routing is
+    // unreliable on some networks, so default to IPv4.
+    family: process.env.DB_FAMILY === "6" ? 6 : 4,
+    // MongoDB Atlas requires TLS.
+    tls: true,
     // Writes are acknowledged by a majority before returning, so an accepted
     // write survives a primary failover. Correctness over raw throughput.
     retryWrites: true,
@@ -70,40 +76,94 @@ function connectionOptions(): mongoose.ConnectOptions {
 
 function attachListeners(connection: Connection): void {
   connection.on("connected", () => logger.info("mongo.connected", { host: connection.host }));
-  connection.on("disconnected", () => logger.warn("mongo.disconnected", { recovery: "driver will reconnect automatically" }));
+  connection.on("disconnected", () => {
+    // The socket pool dropped. Discard the cached connection/promise so the
+    // very next `connectMongo()` call performs a real (re)connect instead of
+    // returning a stale, dead connection. Without this, Mongoose buffers every
+    // query and fails with "buffering timed out after 10000ms".
+    logger.warn("mongo.disconnected", { recovery: "next DB call will re-establish the connection" });
+    resetCache(connection);
+  });
   connection.on("reconnected", () => logger.info("mongo.reconnected"));
-  connection.on("error", (error: Error) => logger.error("mongo.error", { message: error.message }));
+  connection.on("error", (error: Error) => {
+    logger.error("mongo.error", { message: error.message });
+    // Fatal socket/TLS errors leave a connection that can never serve queries.
+    // Drop it so the next caller reconnects cleanly.
+    resetCache(connection);
+  });
+}
+
+/** Clears the shared connection state for the given (now stale) connection. */
+function resetCache(connection: Connection): void {
+  if (cache.conn === connection || cache.conn == null) cache.conn = null;
+  cache.promise = null;
 }
 
 /**
- * Returns the shared connection, establishing it on first call.
+ * Returns the shared connection, establishing (or re-establishing) it on demand.
  *
- * Concurrent callers await the same in-flight promise, so a burst of requests
- * during cold start cannot open duplicate connections.
+ * - Concurrent callers await the same in-flight promise, so a burst of requests
+ *   during cold start cannot open duplicate connections.
+ * - If the cached connection is not ready (readyState !== 1) - because it
+ *   dropped or a reconnect failed - the cache is cleared and a fresh connect is
+ *   attempted, so Mongoose queries are NEVER issued against a dead connection.
  */
 export async function connectMongo(options: MongoConnectionOptions = {}): Promise<Connection> {
+  // Fast path: already connected via our own cache.
   if (cache.conn && cache.conn.readyState === 1) return cache.conn;
+  // Fast path: Mongoose's default connection is already up (e.g. opened
+  // elsewhere via mongoose.connect). Cache and return it so every caller
+  // awaits the same connection object.
+  if (mongoose.connection.readyState === 1) {
+    cache.conn = mongoose.connection;
+    cache.promise = Promise.resolve(cache.conn);
+    return cache.conn;
+  }
 
+  // Ensure the native MongoDB driver connection is established FIRST.
+  // This coordinates with the repositories (which use the native driver)
+  // so that there is a single source of truth for connection readiness.
+  // getDb() returns a singleton promise - concurrent callers share it.
   if (!cache.promise) {
     const uri = resolveMongoUri(options.uri);
     mongoose.set("strictQuery", true);
-    cache.promise = mongoose
-      .connect(uri, connectionOptions())
-      .then((instance) => {
-        attachListeners(instance.connection);
-        return instance.connection;
-      })
-      .catch((error: unknown) => {
-        // Clear the cached promise so the next request retries instead of
-        // permanently reusing a rejected connection attempt.
-        cache.promise = null;
-        const message = error instanceof Error ? error.message : "unknown connection error";
-        logger.error("mongo.connect_failed", { message });
-        throw new Error(`Database connection failed: ${message}`);
-      });
+    // Never silently buffer a query against a disconnected topology. Every
+    // server-side code path calls connectMongo() first, so a query reaching
+    // this layer without a live connection is a bug that must surface
+    // immediately as a controlled error - never a 10s buffering timeout.
+    mongoose.set("bufferCommands", false);
+    mongoose.set("bufferTimeoutMS", 5_000);
+    cache.promise = (async () => {
+      // Establish the native driver connection first. This guarantees
+      // that the connection to MongoDB Atlas is confirmed ready before
+      // Mongoose attempts to open its own connection handle. Both share
+      // the same URI and connect to the same cluster, so the Atlas-side
+      // connection pool is warmed by the time Mongoose connects.
+      await getDb();
+
+      const instance = await mongoose.connect(uri, connectionOptions());
+      attachListeners(instance.connection);
+      return instance.connection;
+    })().catch((error: unknown) => {
+      // Clear the cached promise so the next request retries instead of
+      // permanently reusing a rejected connection attempt.
+      cache.promise = null;
+      const message = error instanceof Error ? error.message : "unknown connection error";
+      logger.error("mongo.connect_failed", { message });
+      throw new Error(`Database connection failed: ${message}`);
+    });
   }
 
-  cache.conn = await cache.promise;
+  const conn = await cache.promise;
+  if (conn.readyState !== 1) {
+    // connect() resolved but the underlying topology is still unusable (rare).
+    // Drop the cache and surface a controlled error rather than letting
+    // Mongoose buffer every query and time out.
+    cache.conn = null;
+    cache.promise = null;
+    throw new Error("Database connection is not ready.");
+  }
+  cache.conn = conn;
   return cache.conn;
 }
 
@@ -131,11 +191,14 @@ export async function checkMongoConnection(): Promise<MongoHealth> {
 
 /** Transient network faults worth retrying; a validation error is not. */
 const RETRYABLE_LABELS = ["TransientTransactionError", "UnknownTransactionCommitResult"];
+const RETRYABLE_MESSAGES = ["Topology is closed", "Server selection timeout"];
 
 function isRetryable(error: unknown): boolean {
   if (error instanceof mongoose.mongo.MongoNetworkError) return true;
   const labels = (error as { errorLabels?: string[] })?.errorLabels ?? [];
-  return labels.some((label) => RETRYABLE_LABELS.includes(label));
+  if (labels.some((label) => RETRYABLE_LABELS.includes(label))) return true;
+  const message = error instanceof Error ? error.message : "";
+  return RETRYABLE_MESSAGES.some((msg) => message.includes(msg));
 }
 
 export async function withMongoRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
@@ -146,6 +209,9 @@ export async function withMongoRetry<T>(operation: () => Promise<T>, attempts = 
     } catch (error) {
       lastError = error;
       if (!isRetryable(error) || attempt === attempts - 1) throw error;
+      // Re-establish the connection before retrying — a closed topology
+      // would cause every attempt to fail without this.
+      await connectMongo().catch(() => undefined);
       const delay = 150 * 2 ** attempt;
       logger.warn("mongo.retry", { attempt: attempt + 1, delayMs: delay });
       await new Promise((resolve) => setTimeout(resolve, delay));

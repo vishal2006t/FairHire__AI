@@ -15,7 +15,7 @@ import { basePlugin, baseSchemaOptions, type BaseDocumentFields } from "@/db/mon
 export const RESUME_STATUSES = ["UPLOADED", "PROCESSING", "COMPLETED", "FAILED"] as const;
 
 export interface ResumeDocument extends BaseDocumentFields {
-  candidateId: Types.ObjectId;
+  candidateId: string;
   fileName: string;
   fileType: string;
   fileSize: number;
@@ -32,7 +32,7 @@ export interface ResumeDocument extends BaseDocumentFields {
 
 const resumeSchema = new Schema<ResumeDocument>(
   {
-    candidateId: { type: Schema.Types.ObjectId, ref: "User", required: [true, "candidateId is required."] },
+    candidateId: { type: String, ref: "User", required: [true, "candidateId is required."] },
     fileName: {
       type: String,
       required: [true, "File name is required."],
@@ -90,7 +90,7 @@ const score = (label: string) => ({
 
 export interface ResumeAnalysisDocument extends BaseDocumentFields {
   resumeId: Types.ObjectId;
-  candidateId: Types.ObjectId;
+  candidateId: string;
   jobId?: Types.ObjectId | null;
   fairhireScore: number;
   atsScore: number;
@@ -114,12 +114,33 @@ export interface ResumeAnalysisDocument extends BaseDocumentFields {
   modelUsed?: string | null;
   tokensUsed: number;
   processingTimeMs: number;
+  /* Phase 2: Deterministic scoring extensions */
+  categoryScores: {
+    technicalSkills: number;
+    projects: number;
+    experience: number;
+    education: number;
+    certifications: number;
+    achievements: number;
+    structure: number;
+    roleRelevance: number;
+  };
+  rating: string;
+  jobReadiness: number;
+  scoreVersion: string;
+  calculatedAt: Date;
+  internships: string[];
+  achievements: string[];
+  department: string | null;
+  degree: string | null;
+  graduationYear: number | null;
+  studentStatus: "FINAL_YEAR" | "STUDENT" | "GRADUATE" | "UNKNOWN";
 }
 
 const resumeAnalysisSchema = new Schema<ResumeAnalysisDocument>(
   {
     resumeId: { type: Schema.Types.ObjectId, ref: "Resume", required: true },
-    candidateId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    candidateId: { type: String, ref: "User", required: true },
     jobId: { type: Schema.Types.ObjectId, ref: "Job", default: null },
     fairhireScore: score("FairHire score"),
     atsScore: score("ATS score"),
@@ -146,7 +167,32 @@ const resumeAnalysisSchema = new Schema<ResumeAnalysisDocument>(
     engine: { type: String, default: "deterministic" },
     modelUsed: { type: String, default: null },
     tokensUsed: { type: Number, default: 0, min: 0 },
-    processingTimeMs: { type: Number, default: 0, min: 0 },
+        processingTimeMs: { type: Number, default: 0, min: 0 },
+    /* Phase 2: Deterministic scoring extensions */
+    categoryScores: {
+      technicalSkills: { type: Number, default: 0, min: 0, max: 100 },
+      projects: { type: Number, default: 0, min: 0, max: 100 },
+      experience: { type: Number, default: 0, min: 0, max: 100 },
+      education: { type: Number, default: 0, min: 0, max: 100 },
+      certifications: { type: Number, default: 0, min: 0, max: 100 },
+      achievements: { type: Number, default: 0, min: 0, max: 100 },
+      structure: { type: Number, default: 0, min: 0, max: 100 },
+      roleRelevance: { type: Number, default: 0, min: 0, max: 100 },
+    },
+    rating: { type: String, default: "Needs Improvement", maxlength: 30 },
+    jobReadiness: { type: Number, default: 0, min: 0, max: 100 },
+    scoreVersion: { type: String, default: "fairhire-2026.1", maxlength: 30 },
+    calculatedAt: { type: Date, default: Date.now },
+    internships: { type: [String], default: [] },
+    achievements: { type: [String], default: [] },
+    department: { type: String, default: null, maxlength: 60 },
+    degree: { type: String, default: null, maxlength: 120 },
+    graduationYear: { type: Number, default: null, min: 1900, max: 2100 },
+    studentStatus: {
+      type: String,
+      enum: { values: ["FINAL_YEAR", "STUDENT", "GRADUATE", "UNKNOWN"], message: "`{VALUE}` is not a valid student status." },
+      default: "UNKNOWN",
+    },
   },
   baseSchemaOptions,
 );
@@ -158,3 +204,58 @@ resumeAnalysisSchema.index({ jobId: 1, fairhireScore: -1 }, { name: "analyses_jo
 
 export const ResumeAnalysis: Model<ResumeAnalysisDocument> =
   models.ResumeAnalysis ?? model<ResumeAnalysisDocument>("ResumeAnalysis", resumeAnalysisSchema);
+
+/**
+ * CAREER ROADMAPS - personalized skill-growth paths persisted for each candidate.
+ */
+export type RoadmapStepStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export interface RoadmapStep {
+  id: string;
+  title: string;
+  description: string;
+  skills: string[];
+  priority: number;
+  estimatedDuration: string;
+  status: RoadmapStepStatus;
+  order: number;
+  recommendedProjects: string[];
+}
+
+export interface CareerRoadmapDocument extends BaseDocumentFields {
+  candidateId: string;
+  targetRole: string;
+  steps: RoadmapStep[];
+  progress: number;
+}
+
+const roadmapStepSchema = new Schema<RoadmapStep>(
+  {
+    id: { type: String, required: true },
+    title: { type: String, required: true, maxlength: 160 },
+    description: { type: String, required: true, maxlength: 1000 },
+    skills: { type: [String], default: [] },
+    priority: { type: Number, default: 1, min: 1, max: 10 },
+    estimatedDuration: { type: String, required: true, maxlength: 60 },
+    status: { type: String, enum: ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"], default: "NOT_STARTED" },
+    order: { type: Number, required: true, min: 1 },
+    recommendedProjects: { type: [String], default: [] },
+  },
+  { _id: false }
+);
+
+const careerRoadmapSchema = new Schema<CareerRoadmapDocument>(
+  {
+    candidateId: { type: String, ref: "User", required: [true, "candidateId is required."] },
+    targetRole: { type: String, required: [true, "Target role is required."], maxlength: 140 },
+    steps: { type: [roadmapStepSchema], default: [] },
+    progress: { type: Number, default: 0, min: 0, max: 100 },
+  },
+  baseSchemaOptions,
+);
+
+careerRoadmapSchema.plugin(basePlugin);
+careerRoadmapSchema.index({ candidateId: 1 }, { unique: true, partialFilterExpression: { isDeleted: false }, name: "career_roadmaps_candidate_idx" });
+
+export const CareerRoadmap: Model<CareerRoadmapDocument> =
+  models.CareerRoadmap ?? model<CareerRoadmapDocument>("CareerRoadmap", careerRoadmapSchema);

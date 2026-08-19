@@ -41,6 +41,11 @@ export const COLLECTIONS = {
   notifications: "notifications",
   auditLogs: "audit_logs",
   aiAgentLogs: "ai_agent_logs",
+  careerRoadmaps: "career_roadmaps",
+  jobMatches: "job_matches",
+  assessments: "assessments",
+  trainingCourses: "training_courses",
+  trainingRecommendations: "training_recommendations",
 } as const;
 
 /* ------------------------------------------------------------- governance */
@@ -173,6 +178,22 @@ export interface AnalysisScoreBreakdown {
   certifications: number;
 }
 
+/** The full 8-category deterministic breakdown (each 0-100). */
+export interface CategoryScoreBreakdown {
+  technicalSkills: number;
+  projects: number;
+  experience: number;
+  education: number;
+  certifications: number;
+  achievements: number;
+  structure: number;
+  roleRelevance: number;
+}
+
+export type ResumeRating = "Excellent" | "Good" | "Needs Improvement" | "Weak";
+
+export type StudentStatus = "FINAL_YEAR" | "STUDENT" | "GRADUATE" | "UNKNOWN";
+
 export interface ResumeAnalysis {
   _id: string;
   id: string;
@@ -188,6 +209,15 @@ export interface ResumeAnalysis {
   projectScore: number;
   biasScore: number;
   breakdown: AnalysisScoreBreakdown | null;
+  categoryScores: CategoryScoreBreakdown | null;
+  rating: ResumeRating;
+  jobReadiness: number;
+  scoreVersion: string;
+  calculatedAt: Date;
+  department: string | null;
+  degree: string | null;
+  graduationYear: number | null;
+  studentStatus: StudentStatus;
   skills: string[];
   matchedSkills: string[];
   missingSkills: string[];
@@ -203,10 +233,146 @@ export interface ResumeAnalysis {
   modelUsed: string | null;
   tokensUsed: number;
   processingTimeMs: number;
+  internships: string[];
+  achievements: string[];
   createdAt: Date;
 }
 
 export type NewAnalysis = Partial<Omit<ResumeAnalysis, "_id" | "id" | "createdAt">>;
+
+/* ------------------------------------------------------------- career data */
+
+export type RoadmapStepStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export interface RoadmapStep {
+  id: string;
+  title: string;
+  description: string;
+  skills: string[];
+  priority: number;
+  estimatedDuration: string;
+  status: RoadmapStepStatus;
+  order: number;
+  recommendedProjects: string[];
+}
+
+export interface CareerRoadmap extends GovernanceColumns {
+  _id: string;
+  id: string;
+  candidateId: string;
+  targetRole: string;
+  steps: RoadmapStep[];
+  /** Dynamically derived % (0-100) from actual step statuses. */
+  progress: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewCareerRoadmap = Partial<
+  Omit<CareerRoadmap, "_id" | "id" | "createdAt" | "updatedAt" | "isDeleted" | "deletedAt" | "version">
+> & {
+  candidateId: string;
+  targetRole: string;
+  steps: RoadmapStep[];
+};
+
+export interface JobMatch extends GovernanceColumns {
+  _id: string;
+  id: string;
+  candidateId: string;
+  jobId: string;
+  companyId: string | null;
+  companyName: string | null;
+  jobTitle: string;
+  matchScore: number;
+  matchedSkills: string[];
+  missingSkills: string[];
+  relevantProjects: string[];
+  relevantExperience: string;
+  qualificationMatch: string | null;
+  recommendations: string[];
+  explanation: string;
+  calculatedAt: Date;
+}
+
+export type NewJobMatch = Partial<
+  Omit<JobMatch, "_id" | "id" | "createdAt" | "updatedAt" | "isDeleted" | "deletedAt" | "version">
+> & {
+  candidateId: string;
+  jobId: string;
+  jobTitle: string;
+  matchScore: number;
+};
+
+export type AssessmentType = "INITIAL" | "REASSESSMENT";
+
+export interface AssessmentRecord extends GovernanceColumns {
+  _id: string;
+  id: string;
+  candidateId: string;
+  resumeId: string;
+  assessmentType: AssessmentType;
+  overallScore: number;
+  resumeScore: number;
+  jobReadiness: number;
+  rating: ResumeRating;
+  skillGap: string[];
+  createdAt: Date;
+}
+
+export type NewAssessment = Partial<
+  Omit<AssessmentRecord, "_id" | "id" | "createdAt" | "updatedAt" | "isDeleted" | "deletedAt" | "version">
+> & {
+  candidateId: string;
+  resumeId: string;
+};
+
+export type TrainingCourseLevel = "BEGINNER" | "INTERMEDIATE" | "ADVANCED";
+
+export interface TrainingCourse {
+  _id: string;
+  id: string;
+  name: string;
+  description: string;
+  skillsCovered: string[];
+  duration: string;
+  level: TrainingCourseLevel;
+  content: string;
+  status: "ACTIVE" | "ARCHIVED";
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewTrainingCourse = Partial<
+  Omit<TrainingCourse, "_id" | "id" | "createdAt" | "updatedAt">
+> & {
+  name: string;
+  skillsCovered: string[];
+};
+
+export type TrainingRecommendationStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export interface TrainingRecommendation {
+  _id: string;
+  id: string;
+  candidateId: string;
+  courseId: string;
+  courseName: string;
+  matchScore: number;
+  matchedSkills: string[];
+  reason: string;
+  status: TrainingRecommendationStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export type NewTrainingRecommendation = Partial<
+  Omit<TrainingRecommendation, "_id" | "id" | "createdAt" | "updatedAt">
+> & {
+  candidateId: string;
+  courseId: string;
+  courseName: string;
+};
 
 /* ------------------------------------------------------------------- jobs */
 

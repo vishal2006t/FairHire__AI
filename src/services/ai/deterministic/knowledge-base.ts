@@ -3,6 +3,8 @@
  * configured. Entries are curated recruitment/CS content retrieved by keyword
  * scoring - never fabricated model output.
  */
+import { buildTimeAnswer, isTimeQuestion } from "@/lib/time";
+
 export interface KnowledgeEntry {
   id: string;
   title: string;
@@ -159,6 +161,9 @@ export function searchKnowledge(query: string, limit = 2): KnowledgeMatch[] {
 }
 
 export function buildOfflineAnswer(query: string, userName: string): string {
+  // Time questions are answered from the real clock, never from the LLM or KB.
+  if (isTimeQuestion(query)) return buildTimeAnswer();
+
   const matches = searchKnowledge(query);
   if (matches.length === 0) {
     return `I could not find a curated answer for that in the offline knowledge base.

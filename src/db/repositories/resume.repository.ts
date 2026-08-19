@@ -43,13 +43,13 @@ export const resumeRepository = {
     return doc;
   },
 
-  async update(id: string, payload: Partial<NewResume>): Promise<Resume | null> {
-    const { value } = await resumesColl.findOneAndUpdate(
+async update(id: string, payload: Partial<NewResume>): Promise<Resume | null> {
+    const result = await resumesColl.findOneAndUpdate(
       { _id: id },
       { $set: { ...withVersionBump(payload), updatedAt: new Date() }, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return result ? normalizeId(result) : null;
   },
 
   async setStatus(id: string, status: ResumeStatus, errorMessage?: string): Promise<void> {
@@ -108,6 +108,17 @@ export const analysisRepository = {
       projectScore: payload.projectScore ?? 0,
       biasScore: payload.biasScore ?? 0,
       breakdown: payload.breakdown ?? null,
+      categoryScores: payload.categoryScores ?? null,
+      rating: payload.rating ?? "Needs Improvement",
+      jobReadiness: payload.jobReadiness ?? 0,
+      scoreVersion: payload.scoreVersion ?? "fairhire-2026.1",
+      calculatedAt: payload.calculatedAt ?? now,
+      internships: payload.internships ?? [],
+      achievements: payload.achievements ?? [],
+      department: payload.department ?? null,
+      degree: payload.degree ?? null,
+      graduationYear: payload.graduationYear ?? null,
+      studentStatus: payload.studentStatus ?? "UNKNOWN",
       skills: payload.skills ?? [],
       matchedSkills: payload.matchedSkills ?? [],
       missingSkills: payload.missingSkills ?? [],

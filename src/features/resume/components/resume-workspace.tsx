@@ -12,6 +12,7 @@ import { EmptyState, Progress } from "@/components/ui/feedback";
 import { Label, Textarea } from "@/components/ui/field";
 import { apiClient, ApiError } from "@/lib/api-client";
 import { formatRelative } from "@/lib/utils";
+import { useSpeech, useSpeechSettings } from "@/lib/speech";
 
 export interface ResumeListItem {
   id: string;
@@ -33,6 +34,8 @@ export function ResumeWorkspace({ resumes }: { resumes: ResumeListItem[] }) {
   const [uploading, setUploading] = useState(false);
   const [pastedText, setPastedText] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { speak } = useSpeech();
+  const { enabled: speechEnabled } = useSpeechSettings();
 
   async function handleFile(file: File) {
     setUploading(true);
@@ -42,6 +45,9 @@ export function ResumeWorkspace({ resumes }: { resumes: ResumeListItem[] }) {
       formData.append("file", file);
       await apiClient.upload("/api/resumes", formData);
       toast.success("Analysis complete", { id: toastId });
+      if (speechEnabled) {
+        speak("Great! I've identified your key skills and academic profile. Let's build your personalized career roadmap.");
+      }
       router.refresh();
     } catch (error) {
       toast.error(error instanceof ApiError ? error.message : "Upload failed", { id: toastId });
@@ -61,6 +67,9 @@ export function ResumeWorkspace({ resumes }: { resumes: ResumeListItem[] }) {
     try {
       await apiClient.post("/api/resumes/text", { fileName: "pasted-resume.txt", content: pastedText });
       toast.success("Analysis complete", { id: toastId });
+      if (speechEnabled) {
+        speak("Great! I've identified your key skills and academic profile. Let's build your personalized career roadmap.");
+      }
       setPastedText("");
       router.refresh();
     } catch (error) {

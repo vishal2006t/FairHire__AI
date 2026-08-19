@@ -14,7 +14,10 @@ export default async function AdminAssistantPage() {
   return (
     <div>
       <SectionHeading title="AI assistant" description="Platform, hiring and technology guidance for the executive team." />
-      <ChatWorkspace initialChats={chats.map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt.toISOString() }))} />
+      <ChatWorkspace
+        initialChats={chats.map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt.toISOString() }))}
+        userName={session.name}
+      />
     </div>
   );
 }

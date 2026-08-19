@@ -14,7 +14,10 @@ export default async function ChatPage() {
   return (
     <div>
       <SectionHeading title="AI assistant" description="Career, recruitment and computer science guidance with full conversation memory." />
-      <ChatWorkspace initialChats={chats.map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt.toISOString() }))} />
+      <ChatWorkspace
+        initialChats={chats.map((chat) => ({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt.toISOString() }))}
+        userName={session.name}
+      />
     </div>
   );
 }

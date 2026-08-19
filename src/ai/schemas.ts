@@ -20,8 +20,41 @@ export const resumeAnalysisSchema = z.object({
   biasFindings: z.array(z.string()).max(20).default([]),
   recommendation: z.enum(["Strong Hire", "Hire", "Maybe Hire", "Needs Improvement", "Not Recommended"]),
   explanation: z.string().min(1).max(4000),
+  // Structured, deterministic scoring fields. The LLM may NOT set these as the
+  // final values - the backend always recomputes them (source of truth).
+  categoryScores: z
+    .object({
+      technicalSkills: z.number().min(0).max(100),
+      projects: z.number().min(0).max(100),
+      experience: z.number().min(0).max(100),
+      education: z.number().min(0).max(100),
+      certifications: z.number().min(0).max(100),
+      achievements: z.number().min(0).max(100),
+      structure: z.number().min(0).max(100),
+      roleRelevance: z.number().min(0).max(100),
+    })
+    .default({
+      technicalSkills: 0,
+      projects: 0,
+      experience: 0,
+      education: 0,
+      certifications: 0,
+      achievements: 0,
+      structure: 0,
+      roleRelevance: 0,
+    }),
+  rating: z.enum(["Excellent", "Good", "Needs Improvement", "Weak"]).default("Needs Improvement"),
+  jobReadiness: z.number().min(0).max(100).default(0),
+  scoreVersion: z.string().default("fairhire-2026.1"),
+  internships: z.array(z.string()).max(40).default([]),
+  achievements: z.array(z.string()).max(40).default([]),
+  department: z.string().nullable().default(null),
+  degree: z.string().nullable().default(null),
+  graduationYear: z.number().nullable().default(null),
+  studentStatus: z.enum(["FINAL_YEAR", "STUDENT", "GRADUATE", "UNKNOWN"]).default("UNKNOWN"),
 });
 export type ResumeAnalysisResult = z.infer<typeof resumeAnalysisSchema>;
+export type CategoryScoreBreakdown = ResumeAnalysisResult["categoryScores"];
 
 export const interviewQuestionsSchema = z.object({
   questions: z

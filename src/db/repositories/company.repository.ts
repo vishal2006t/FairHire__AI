@@ -53,15 +53,15 @@ export const companyRepository = {
     const result = await companiesColl.findOneAndUpdate(
       { _id: id, isDeleted: false },
       { $set: { ...withVersionBump(payload), updatedAt: new Date() }, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" },
     );
-    return normalizeId(result.value);
+    return result ? normalizeId(result) : null;
   },
 
   /** Soft delete - tenant history is retained for reporting and restore. */
   async remove(id: string, actorId?: string | null): Promise<void> {
     await companiesColl.updateOne(
-      { _id: id, isDeleted: false } as Parameters<typeof companiesColl.updateOne>[0],
+      { _id: id, isDeleted: false },
       {
         $set: { ...withVersionBump({ isDeleted: true, deletedAt: new Date() }, actorId), updatedAt: new Date() },
         $inc: { version: 1 },
@@ -76,18 +76,18 @@ export const companyRepository = {
         $set: { ...withVersionBump({ isDeleted: false, deletedAt: null }, actorId), updatedAt: new Date() },
         $inc: { version: 1 },
       },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" },
     );
-    return normalizeId(result.value);
+    return result ? normalizeId(result) : null;
   },
 
   async findById(id: string): Promise<Company | null> {
-    const doc = await companiesColl.findOne({ _id: id, isDeleted: false } as Parameters<typeof companiesColl.findOne>[0]);
+    const doc = await companiesColl.findOne({ _id: id, isDeleted: false });
     return normalizeId(doc);
   },
 
   async findBySlug(slug: string): Promise<Company | null> {
-    const doc = await companiesColl.findOne({ slug, isDeleted: false } as Parameters<typeof companiesColl.findOne>[0]);
+    const doc = await companiesColl.findOne({ slug, isDeleted: false });
     return normalizeId(doc);
   },
 

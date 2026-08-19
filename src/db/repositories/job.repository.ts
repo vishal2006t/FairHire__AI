@@ -59,13 +59,13 @@ export const jobRepository = {
     return doc;
   },
 
-  async update(id: string, payload: Partial<NewJob>): Promise<Job | null> {
-    const { value } = await jobsColl.findOneAndUpdate(
+async update(id: string, payload: Partial<NewJob>): Promise<Job | null> {
+    const result = await jobsColl.findOneAndUpdate(
       liveFilter<Job>({ _id: id }),
       { $set: { ...withVersionBump(payload), updatedAt: new Date() }, $inc: { version: 1 } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return normalizeId(result);
   },
 
   /** Soft delete - the posting disappears from every board but is recoverable. */
@@ -79,16 +79,16 @@ export const jobRepository = {
     );
   },
 
-  async restore(id: string, actorId?: string | null): Promise<Job | null> {
-    const { value } = await jobsColl.findOneAndUpdate(
+async restore(id: string, actorId?: string | null): Promise<Job | null> {
+    const result = await jobsColl.findOneAndUpdate(
       { _id: id, isDeleted: true },
       {
         $set: { ...withVersionBump({ isDeleted: false, deletedAt: null }, actorId), updatedAt: new Date() },
         $inc: { version: 1 },
       },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return normalizeId(result);
   },
 
   async findById(id: string): Promise<Job | null> {
@@ -160,13 +160,13 @@ export const applicationRepository = {
     return normalizeId(doc);
   },
 
-  async updateStatus(id: string, status: ApplicationStatus, notes?: string): Promise<Application | null> {
-    const { value } = await applicationsColl.findOneAndUpdate(
+async updateStatus(id: string, status: ApplicationStatus, notes?: string): Promise<Application | null> {
+    const result = await applicationsColl.findOneAndUpdate(
       { _id: id },
       { $set: { status, notes: notes ?? null, updatedAt: new Date() } },
-      { returnDocument: "after", includeResultMetadata: true },
+      { returnDocument: "after" }
     );
-    return normalizeId(value);
+    return normalizeId(result);
   },
 
   async listForCandidate(candidateId: string): Promise<ApplicationWithContext[]> {

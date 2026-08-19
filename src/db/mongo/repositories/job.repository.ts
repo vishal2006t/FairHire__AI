@@ -59,7 +59,7 @@ export const mongoApplicationRepository = {
   },
 
   async findByJobAndCandidate(jobId: string | Types.ObjectId, candidateId: string | Types.ObjectId): Promise<ApplicationDocument | null> {
-    return Application.findOne({ jobId, candidateId }).lean<ApplicationDocument>().exec();
+    return Application.findOne({ jobId, candidateId: String(candidateId) }).lean<ApplicationDocument>().exec();
   },
 
   async updateStatus(id: string | Types.ObjectId, status: ApplicationDocument["status"], notes?: string): Promise<ApplicationDocument | null> {
@@ -70,7 +70,7 @@ export const mongoApplicationRepository = {
 
   /** Candidate's applications with the job joined in one round trip. */
   async listForCandidate(candidateId: string | Types.ObjectId) {
-    return Application.find({ candidateId })
+    return Application.find({ candidateId: String(candidateId) })
       .sort({ createdAt: -1 })
       .populate({ path: "jobId", select: "title workMode employmentType status" })
       .lean()

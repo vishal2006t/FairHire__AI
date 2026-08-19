@@ -51,9 +51,26 @@ export async function runResumeAgent(input: ResumeAgentInput): Promise<AgentResu
         ],
         resumeAnalysisSchema,
       );
-      // Bias findings are authoritative from the deterministic shield.
+      // Bias findings and ALL structured scores are authoritative from the
+      // deterministic engine - the LLM only explains them, never decides them.
+      const det = deterministic();
       return {
-        data: { ...data, biasScore: input.biasScore, biasFindings: input.biasFindings },
+        data: {
+          ...data,
+          biasScore: input.biasScore,
+          biasFindings: input.biasFindings,
+          fairHireScore: det.fairHireScore,
+          categoryScores: det.categoryScores,
+          rating: det.rating,
+          jobReadiness: det.jobReadiness,
+          scoreVersion: det.scoreVersion,
+          internships: det.internships,
+          achievements: det.achievements,
+          department: det.department,
+          degree: det.degree,
+          graduationYear: det.graduationYear,
+          studentStatus: det.studentStatus,
+        },
         model,
         tokensUsed,
       };

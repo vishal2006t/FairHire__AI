@@ -203,15 +203,15 @@ export function DigitalProfileWorkspace({ profiles, score }: { profiles: Digital
                   <p className="text-sm text-[var(--muted-foreground)]">{profile.explanation}</p>
                   {profile.strengths.length ? (
                     <div className="space-y-1">
-                      {profile.strengths.map((item) => (
-                        <p key={item} className="rounded-lg bg-[var(--surface-muted)] p-2 text-xs">✓ {item}</p>
+                      {profile.strengths.map((item, idx) => (
+                        <p key={`dp-str-${profile.provider}-${idx}`} className="rounded-lg bg-[var(--surface-muted)] p-2 text-xs">✓ {item}</p>
                       ))}
                     </div>
                   ) : null}
                   {profile.improvements.length ? (
                     <div className="space-y-1">
-                      {profile.improvements.map((item) => (
-                        <p key={item} className="rounded-lg border border-dashed border-[var(--border)] p-2 text-xs text-[var(--muted-foreground)]">→ {item}</p>
+                      {profile.improvements.map((item, idx) => (
+                        <p key={`dp-imp-${profile.provider}-${idx}`} className="rounded-lg border border-dashed border-[var(--border)] p-2 text-xs text-[var(--muted-foreground)]">→ {item}</p>
                       ))}
                     </div>
                   ) : null}

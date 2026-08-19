@@ -20,10 +20,10 @@ export function EmptyState({ icon, title, description, action }: { icon?: ReactN
   );
 }
 
-export function Progress({ value, tone = "var(--primary)" }: { value: number; tone?: string }) {
+export function Progress({ value, tone = "var(--primary)", className }: { value: number; tone?: string; className?: string }) {
   const safe = Math.max(0, Math.min(100, value));
   return (
-    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]">
+    <div className={cn("h-2 w-full overflow-hidden rounded-full bg-[var(--surface-muted)]", className)}>
       <div className="h-full rounded-full transition-all duration-700" style={{ width: `${safe}%`, background: tone }} />
     </div>
   );

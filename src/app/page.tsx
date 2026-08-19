@@ -231,8 +231,8 @@ export default async function LandingPage() {
                 <Badge tone="success" className="mb-4">Score composition</Badge>
                 <div className="space-y-3">
                   {[
-                    { label: "Skills", value: weights.skills },
-                    { label: "Experience", value: weights.experience },
+                    { label: "Skills", value: weights.technicalSkills },
+                    { label: "Experience", value: weights.internshipExperience },
                     { label: "Projects", value: weights.projects },
                     { label: "Education relevance", value: weights.education },
                     { label: "Certifications", value: weights.certifications },

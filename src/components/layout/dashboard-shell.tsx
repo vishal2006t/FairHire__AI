@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   FileText,
   Gauge,
+  GraduationCap,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -27,6 +28,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { VoiceSettingsToggle } from "@/components/voice/voice-settings-toggle";
 import { Badge } from "@/components/ui/badge";
 import { apiClient } from "@/lib/api-client";
 import { cn, initialsOf } from "@/lib/utils";
@@ -46,6 +48,7 @@ const NAV: Record<UserRole, NavItem[]> = {
     { href: "/candidate/jobs", label: "Jobs", icon: Briefcase },
     { href: "/candidate/interview", label: "AI interview", icon: Bot },
     { href: "/candidate/career", label: "Career plan", icon: Route },
+    { href: "/candidate/learning", label: "AI learning", icon: GraduationCap },
     { href: "/candidate/chat", label: "AI assistant", icon: MessageSquareText },
   ],
   HR: [
@@ -211,6 +214,7 @@ export function DashboardShell({
                 </span>
               ) : null}
             </Link>
+            <VoiceSettingsToggle />
             <ThemeToggle />
             <div className="flex items-center gap-2 rounded-xl border border-[var(--border)] py-1 pl-1 pr-2">
               <div className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-[var(--primary)] to-[var(--accent)] text-xs font-semibold text-white">
