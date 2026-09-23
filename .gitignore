@@ -1,0 +1,39 @@
+node_modules/
+.next/
+out/
+
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+*.log
+*.tsbuildinfo
+
+# Debug / test artifacts
+_body_*.json
+health-response.json
+login-response.json
+diag-*.mjs
+diag-*.ps1
+diagnose-db.mjs
+envtest.mjs
+repro-topology.mjs
+test-*.mjs
+test-*.js
+
+# Local development helpers
+dns-fix.cjs
+start_server.js
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Debug, logs and test output
+*.txt
+*.batapp bulding projectsresumesrc/
+/app bulding projectsresumesrc/

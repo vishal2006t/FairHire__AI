@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.github
+*.log
+.DS_Store
+ml-service/__pycache__
+__pycache__
+*.pyc
+*.pyo
+.env.local
+.env
+dist
+build
